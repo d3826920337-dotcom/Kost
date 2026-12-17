@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Astra Dice Tracker</title>
+<style>
+:root{
+  --bg:#F6F1E7; --panel:#FBF8F0; --line:#D8CFBB; --ink:#2B2A26; --mute:#8C8472;
+  --teal:#2B8A9E; --orange:#E67E22; --violet:#6F63D4; --red:#C0392B; --ok:#2E8B57;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--mono);font-size:13px;-webkit-text-size-adjust:100%}
+body{padding:12px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.app{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+button,select,input,label{font-family:inherit;font-size:12px;color:inherit}
+button,.btn{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 11px;cursor:pointer;letter-spacing:.02em;min-height:32px;display:inline-flex;align-items:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--teal)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+button.primary:hover{filter:brightness(1.07)}
+button.warn{background:var(--orange);border-color:var(--orange);color:#fff}
+button.rec-on{background:var(--red);border-color:var(--red);color:#fff}
+select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-height:32px;max-width:100%}
+
+/* header */
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:4px 2px}
+.brand{font-weight:700;letter-spacing:.14em;font-size:13px}
+.brand b{color:var(--teal)}
+.status{display:flex;align-items:center;gap:6px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%;background:#B8AF9B}
+.dot.on{background:var(--ok)} .dot.rec{background:var(--red);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.spacer{flex:1}
+.hdrinfo{color:var(--mute)} .hdrinfo b{color:var(--ink);font-weight:600}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-height:34px;padding:7px 14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.srcopts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.srcopts>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.recbox{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap}
+.dim{color:var(--mute)}
+a.dl{color:var(--teal);text-decoration:underline;cursor:pointer}
+
+/* panels */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.panel{border:1px solid var(--line);border-radius:6px;background:var(--panel);position:relative;overflow:hidden}
+.stage{position:relative;height:clamp(260px,36vw,430px);background:#EDE6D6;overflow:hidden}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#1b1a17}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#simStage{background:linear-gradient(#F9F5EB,#F1EADA);cursor:grab;touch-action:pan-y}
+#simStage:active{cursor:grabbing}
+#ovl{pointer-events:none}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--mute);line-height:1.6}
+.hud{position:absolute;z-index:3;font-size:10.5px;letter-spacing:.03em;background:rgba(251,248,240,.88);border:1px solid var(--line);border-radius:3px;padding:3px 7px;pointer-events:none;white-space:nowrap}
+.hud.tl{top:8px;left:8px}.hud.tr{top:8px;right:8px;text-align:right}.hud.bl{bottom:8px;left:8px}.hud.br{bottom:8px;right:8px}
+.hud b{color:var(--teal)}
+.hud .o{color:var(--orange);font-weight:600}
+.meter{display:inline-block;vertical-align:middle;width:60px;height:5px;border:1px solid var(--line);background:#fff;margin-left:6px}
+.meter i{display:block;height:100%;width:0;background:var(--orange)}
+#realStage .hud.bl{bottom:44px}
+.panelbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--line);min-height:46px}
+.lbl{color:var(--mute);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
+.chips{display:inline-flex;gap:4px;flex-wrap:wrap}
+.chips button{min-width:30px;min-height:30px;padding:4px 8px;justify-content:center}
+.chips button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.chips.real button.on{background:var(--orange);border-color:var(--orange)}
+
+/* timeline */
+.tlhead{display:flex;justify-content:space-between;align-items:center;padding:8px 12px 0;color:var(--mute);font-size:10.5px;letter-spacing:.08em}
+.tlhead b{color:var(--ink)}
+#tlCv{display:block;width:100%;height:196px;touch-action:pan-y;cursor:pointer}
+.tlctl{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:6px 12px 10px;border-top:1px solid var(--line)}
+.tlctl input[type=range]{width:min(320px,60vw);accent-color:var(--teal)}
+.tlctl output{display:inline-block;min-width:26px;text-align:right;color:var(--teal);font-weight:600}
+.note{color:var(--mute);font-size:11px}
+
+/* result */
+.result{display:grid;grid-template-columns:1.1fr 1.1fr 1fr;gap:0}
+.rcol{padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.rcol+.rcol{border-left:1px solid var(--line)}
+.big{font-size:44px;line-height:1;font-weight:700;color:var(--teal);letter-spacing:.02em}
+.big.pending{color:#C9C1AE}
+.conf{height:8px;border:1px solid var(--line);background:#fff;border-radius:2px;overflow:hidden}
+.conf i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--orange),var(--teal));transition:width .4s}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.verdict{font-weight:700;letter-spacing:.1em}
+.verdict.match{color:var(--ok)}.verdict.miss{color:var(--red)}
+.hist{display:flex;flex-wrap:wrap;gap:4px}
+.hist span{font-size:10.5px;padding:2px 5px;border-radius:3px;border:1px solid var(--line);background:#fff}
+.hist span.m{border-color:var(--ok);color:var(--ok)}.hist span.x{border-color:var(--red);color:var(--red)}
+.foot{color:var(--mute);font-size:11px;line-height:1.6;padding:2px 4px}
+
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:5px;font-size:12px;opacity:0;pointer-events:none;transition:.25s;max-width:92vw;z-index:50;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:860px){
+  body{padding:8px}
+  .grid{grid-template-columns:1fr}
+  .stage{height:clamp(240px,62vw,420px)}
+  .result{grid-template-columns:1fr}
+  .rcol+.rcol{border-left:0;border-top:1px solid var(--line)}
+  .recbox{margin-left:0}
+  #tlCv{height:210px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">ASTRA <b>DICE</b> TRACKER</div>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusTxt">idle</span></div>
+    <div class="spacer"></div>
+    <div class="hdrinfo">t = <b id="clock">0.00</b> s · run <b id="runNo">1</b> · conf <b id="hdrConf">—</b></div>
+  </header>
+
+  <section class="controls">
+    <div class="seg" id="srcSeg" role="tablist" aria-label="Источник видео">
+      <button data-src="camera" class="on">Камера</button>
+      <button data-src="screen">Экран</button>
+      <button data-src="file">Файл</button>
+    </div>
+
+    <div class="srcopts">
+      <div id="optCamera">
+        <select id="facing" aria-label="Камера"><option value="environment">Задняя камера</option><option value="user">Передняя камера</option></select>
+        <select id="deviceSel" aria-label="Устройство" hidden></select>
+        <button id="btnCam" class="primary">Включить камеру</button>
+      </div>
+      <div id="optScreen" hidden>
+        <label class="chk"><input type="checkbox" id="sysAudio" checked> системный звук</label>
+        <button id="btnScreen" class="primary">Начать захват экрана</button>
+      </div>
+      <div id="optFile" hidden>
+        <label class="btn primary" for="fileIn" style="background:var(--teal);color:#fff;border-color:var(--teal)">Выбрать видеофайл</label>
+        <input type="file" id="fileIn" accept="video/*" hidden>
+        <span id="fileName" class="dim"></span>
+      </div>
+    </div>
+
+    <div class="recbox">
+      <button id="btnRec" disabled title="Запись фрагмента с камеры или экрана">● Запись броска</button>
+      <span id="recTime" class="dim"></span>
+      <a id="dlClip" class="dl" hidden>скачать клип</a>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="panel" id="panelReal">
+      <div class="stage" id="realStage">
+        <video id="liveVid" playsinline muted autoplay></video>
+        <video id="fileVid" playsinline controls hidden></video>
+        <canvas id="ovl"></canvas>
+        <div class="empty" id="emptyMsg">Выберите источник видео:<br>камера · запись экрана · видеофайл</div>
+        <div class="hud tl">REAL <span class="dim">/</span> <b>cup shaking</b></div>
+        <div class="hud tr"><span id="frameTxt">frame 000</span> · <span id="motTxt">motion 0.00</span><span class="meter"><i id="motBar"></i></span></div>
+      </div>
+      <div class="panelbar">
+        <span class="lbl">start top face</span>
+        <div class="chips" id="startFace"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="panelSim">
+      <div class="stage" id="simStage">
+        <canvas id="simCv"></canvas>
+        <div class="hud tl">SIM <span class="dim">/</span> <b>cup motion</b></div>
+        <div class="hud tr" id="simHud1">contacts: 0 / 0</div>
+        <div class="hud tr" id="simHud2" style="top:34px">cup rise +0.00, +0.00 cm</div>
+      </div>
+      <div class="panelbar">
+        <span class="note">тяните мышью/пальцем — вращать сцену · rigid body · 240 Hz</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="tlhead"><span>TIMELINE</span><span id="hitsTxt">hits <b>0</b> / 0</span></div>
+    <canvas id="tlCv"></canvas>
+    <div class="tlctl">
+      <label class="chk">sensitivity
+        <input type="range" id="sens" min="1" max="100" value="60"><output id="sensOut">60</output>
+      </label>
+      <span class="note" id="audioNote">звук: нет сигнала</span>
+    </div>
+  </section>
+
+  <section class="panel result">
+    <div class="rcol">
+      <div class="lbl">sim top face</div>
+      <div class="big pending" id="simFace">—</div>
+      <div class="conf"><i id="confBar"></i></div>
+      <div class="note" id="confTxt">уверенность: —</div>
+      <div class="row">
+        <button id="btnPredict" class="primary">Показать прогноз</button>
+        <button id="btnReset">Новый run</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="autoPred" checked> авто-прогноз после тряски</label>
+    </div>
+    <div class="rcol">
+      <div class="lbl">real top face</div>
+      <div class="chips real" id="realFace"></div>
+      <div class="row">
+        <button id="btnCompare" class="warn">Сравнить</button>
+        <span class="verdict" id="verdict"></span>
+      </div>
+      <div class="note">выберите грань, которая выпала на самом деле, и нажмите «Сравнить»: будет засчитан match или miss.</div>
+    </div>
+    <div class="rcol">
+      <div class="lbl">statistics</div>
+      <div id="statTxt">—</div>
+      <div class="hist" id="hist"></div>
+      <div class="row"><button id="btnClearStats">Очистить статистику</button></div>
+    </div>
+  </section>
+
+  <div class="foot">Это учебная физическая симуляция: удары берутся из реального звука, движение стакана — из разницы кадров, остальное достраивает модель твёрдого тела. Скрытую грань кубика по такому сигналу достоверно не определить — ожидаемая точность около 1/6 (16.7%); счётчик match / miss выше покажет это честно.</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const TAU=Math.PI*2;
+const bsearch=(arr,x)=>{let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(arr[m]<x)lo=m+1;else hi=m;}return lo;};
+const cache=new Map();
+function setText(el,txt){ if(cache.get(el)!==txt){cache.set(el,txt);el.textContent=txt;} }
+function setHTML(el,html){ if(cache.get(el)!==html){cache.set(el,html);el.innerHTML=html;} }
+
+/* ================= DOM ================= */
+const liveVid=$('#liveVid'), fileVid=$('#fileVid'), ovl=$('#ovl'), simCv=$('#simCv'), tlCv=$('#tlCv');
+const emptyMsg=$('#emptyMsg');
+
+/* ================= STATE ================= */
+const S={
+  src:'camera', active:null, stream:null, running:false,
+  t0:0, liveT:0, runNo:1, startFace:1, realFace:null, sens:60,
+  hasAudio:false, offline:false,
+  feat:{t:[],env:[],hf:[]}, hits:[], lastHitT:-1, peakHF:0.01, peakEnv:0.02,
+  mot:{t:[],vx:[],vy:[],i:[]}, motNow:{vx:0,vy:0,i:0},
+  sim:null, frozen:null, predicted:null, autoDone:false,
+  fileURL:null, clipDur:0, recorder:null, recChunks:[], recT0:0, recTimer:0, clipURL:null
+};
+
+/* ================= toast / status ================= */
+let toastTimer=0;
+function toast(msg,ms=3200){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms);}
+function setStatus(txt,mode){setText($('#statusTxt'),txt);const d=$('#dot');d.className='dot'+(mode?' '+mode:'');}
+
+/* ================= AUDIO ================= */
+let actx=null, analyser=null, sinkGain=null, tbuf=null, streamSrc=null, fileSrcNode=null;
+function ensureAudio(){
+  if(!actx){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    actx=new AC();
+    analyser=actx.createAnalyser(); analyser.fftSize=1024; analyser.smoothingTimeConstant=0;
+    tbuf=new Float32Array(analyser.fftSize);
+    sinkGain=actx.createGain(); sinkGain.gain.value=0;
+    analyser.connect(sinkGain); sinkGain.connect(actx.destination);
+  }
+  if(actx.state==='suspended') actx.resume().catch(()=>{});
+}
+function disconnectAudio(){
+  try{ if(streamSrc){streamSrc.disconnect();streamSrc=null;} }catch(e){}
+  try{ if(fileSrcNode){ fileSrcNode.disconnect(analyser); } }catch(e){}
+}
+function connectStreamAudio(stream){
+  disconnectAudio();
+  const at=stream.getAudioTracks();
+  if(at.length){
+    try{ streamSrc=actx.createMediaStreamSource(new MediaStream(at)); streamSrc.connect(analyser); S.hasAudio=true; }
+    catch(e){ S.hasAudio=false; }
+  } else S.hasAudio=false;
+}
+function connectFileAudio(){
+  disconnectAudio();
+  try{
+    if(!fileSrcNode){ fileSrcNode=actx.createMediaElementSource(fileVid); fileSrcNode.connect(actx.destination); }
+    fileSrcNode.connect(analyser); S.hasAudio=true;
+  }catch(e){ S.hasAudio=false; }
+}
+
+/* ---------- features + onset detection ---------- */
+function resetSignals(){
+  S.feat={t:[],env:[],hf:[]}; S.hits=[]; S.lastHitT=-1; S.peakHF=0.01; S.peakEnv=0.02;
+  S.mot={t:[],vx:[],vy:[],i:[]}; S.motNow={vx:0,vy:0,i:0};
+  S.sim=null; S.frozen=null; S.predicted=null; S.autoDone=false; lastMT=-1; havePrev=false; heatOn=false;
+  updatePredUI();
+}
+function truncateFrom(t){
+  const F=S.feat,i=bsearch(F.t,t); F.t.length=F.env.length=F.hf.length=i;
+  while(S.hits.length&&S.hits[S.hits.length-1].t>t) S.hits.pop();
+  S.lastHitT=S.hits.length?S.hits[S.hits.length-1].t:-1;
+  const M=S.mot,j=bsearch(M.t,t); M.t.length=M.vx.length=M.vy.length=M.i.length=j;
+  S.sim=null;
+}
+function pushFeature(t,env,hf){
+  const F=S.feat;
+  if(F.t.length&&t<F.t[F.t.length-1]-1e-4) truncateFrom(t);
+  F.t.push(t);F.env.push(env);F.hf.push(hf);
+  if(hf>S.peakHF) S.peakHF=hf; else S.peakHF=Math.max(0.003,S.peakHF*0.9996);
+  if(env>S.peakEnv) S.peakEnv=env; else S.peakEnv=Math.max(0.02,S.peakEnv*0.9997);
+  const n=F.t.length; if(n>=3) detectAt(n-2);
+}
+function pullAudioFeature(t){
+  analyser.getFloatTimeDomainData(tbuf);
+  let pk=0,d2=0,prev=tbuf[0];
+  for(let i=1;i<tbuf.length;i++){const x=tbuf[i],a=x<0?-x:x;if(a>pk)pk=a;const d=x-prev;d2+=d*d;prev=x;}
+  pushFeature(t,pk,Math.sqrt(d2/tbuf.length));
+}
+function detectAt(j){
+  const F=S.feat,t=F.t,hf=F.hf;
+  if(j<1||j>=t.length-1) return false;
+  const h=hf[j];
+  if(!(h>=hf[j-1]&&h>hf[j+1])) return false;
+  const tj=t[j]; let sum=0,c=0;
+  for(let k=j-1;k>=0&&t[k]>tj-0.2;k--){sum+=hf[k];c++;}
+  if(c<3) return false;
+  const base=sum/c, k=(100-S.sens)/100;
+  const thr=base*(1.25+k*5)+0.0012+k*0.03*S.peakHF;
+  if(h<thr) return false;
+  if(tj-S.lastHitT<0.03) return false;
+  S.hits.push({t:tj,s:clamp((h-base)/(S.peakHF*0.8+1e-6),0.06,1)});
+  S.lastHitT=tj; return true;
+}
+function redetect(){
+  S.hits=[];S.lastHitT=-1;
+  for(let j=1;j<S.feat.t.length-1;j++) detectAt(j);
+  S.sim=null; S.frozen=null; S.predicted=null; S.autoDone=false; updatePredUI();
+}
+
+async function analyzeFileAudio(blob){
+  try{
+    const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    const ab=await blob.arrayBuffer();
+    if(ab.byteLength>400e6) throw new Error('big');
+    const oc=new OAC(1,1,44100);
+    const buf=await new Promise((res,rej)=>{const p=oc.decodeAudioData(ab,res,rej);if(p&&p.then)p.then(res,rej);});
+    const sr=buf.sampleRate,n=buf.length,hop=Math.max(1,Math.round(sr*0.01));
+    const c0=buf.getChannelData(0), c1=buf.numberOfChannels>1?buf.getChannelData(1):null;
+    const T=[],E=[],H=[];
+    let last=c1?(c0[0]+c1[0])*.5:c0[0];
+    for(let s=0;s<n;s+=hop){
+      const e=Math.min(n,s+hop); let pk=0,d2=0;
+      for(let i=s;i<e;i++){
+        const x=c1?(c0[i]+c1[i])*.5:c0[i], a=x<0?-x:x; if(a>pk)pk=a;
+        const d=x-last; d2+=d*d; last=x;
+      }
+      T.push((s+(e-s)/2)/sr);E.push(pk);H.push(Math.sqrt(d2/(e-s)));
+    }
+    S.feat={t:T,env:E,hf:H};
+    const sorted=H.slice().sort((a,b)=>a-b);
+    S.peakHF=Math.max(0.003,sorted[Math.floor(sorted.length*0.997)]||0.01);
+    let mx=0;for(const v of E)if(v>mx)mx=v; S.peakEnv=Math.max(0.02,mx);
+    S.offline=true; S.hasAudio=true;
+    redetect();
+    return true;
+  }catch(e){ S.offline=false; return false; }
+}
+
+/* ================= MOTION (frame differencing + Lucas–Kanade) ================= */
+const MW=64,MH=48;
+const mc=document.createElement('canvas');mc.width=MW;mc.height=MH;
+const mctx=mc.getContext('2d',{willReadFrequently:true});
+let bufA=new Float32Array(MW*MH),bufB=new Float32Array(MW*MH),cur=bufA,prv=bufB;
+const diffMap=new Float32Array(MW*MH);
+let lastMT=-1,havePrev=false,heatOn=false,smVX=0,smVY=0,smI=0;
+function motionStep(vid,t){
+  if(vid.readyState<2||!vid.videoWidth) return;
+  if(lastMT>=0&&t<lastMT-1e-3){ // seek backwards
+    const M=S.mot,j=bsearch(M.t,t); M.t.length=M.vx.length=M.vy.length=M.i.length=j; S.sim=null; havePrev=false; lastMT=-1;
+  }
+  if(lastMT>=0&&t-lastMT<0.03) return;
+  try{ mctx.drawImage(vid,0,0,MW,MH); }catch(e){ return; }
+  const d=mctx.getImageData(0,0,MW,MH).data;
+  for(let i=0,p=0;i<MW*MH;i++,p+=4) cur[i]=(0.299*d[p]+0.587*d[p+1]+0.114*d[p+2])/255;
+  const dt=t-lastMT;
+  if(!havePrev||lastMT<0||dt>0.3){ const x=cur;cur=prv;prv=x;havePrev=true;lastMT=t;return; }
+  let sumAbs=0,A11=0,A12=0,A22=0,b1=0,b2=0;
+  for(let y=1;y<MH-1;y++){
+    for(let x=1;x<MW-1;x++){
+      const i=y*MW+x, It=cur[i]-prv[i], a=It<0?-It:It;
+      diffMap[i]=a; sumAbs+=a;
+      if(a>0.015){
+        const Ix=(cur[i+1]-cur[i-1]+prv[i+1]-prv[i-1])*0.25, Iy=(cur[i+MW]-cur[i-MW]+prv[i+MW]-prv[i-MW])*0.25;
+        A11+=Ix*Ix;A12+=Ix*Iy;A22+=Iy*Iy;b1-=Ix*It;b2-=Iy*It;
+      }
+    }
+  }
+  if(sumAbs<1e-9){ return; } // повторный кадр — ждём новый
+  const n=(MW-2)*(MH-2), mean=sumAbs/n;
+  const inten=clamp(mean*8,0,1);
+  A11+=0.3;A22+=0.3;
+  const det=A11*A22-A12*A12;
+  let u=(A22*b1-A12*b2)/det, v=(A11*b2-A12*b1)/det;
+  const lim=MW*0.15; u=clamp(u,-lim,lim); v=clamp(v,-lim,lim);
+  const vx=u/MW/dt, vy=v/MW/dt;      // ширины кадра в секунду
+  smVX+=(vx-smVX)*0.5; smVY+=(vy-smVY)*0.5; smI+=(inten-smI)*0.5;
+  S.motNow={vx:smVX,vy:smVY,i:smI}; heatOn=true;
+  const M=S.mot; M.t.push(t);M.vx.push(smVX);M.vy.push(smVY);M.i.push(smI);
+  const x=cur;cur=prv;prv=x;lastMT=t;
+}
+
+/* ================= SIMULATION (rigid cube in a cup, cup frame) ================= */
+const CUP={R:0.045,H:0.10,s:0.022,e:0.42,mu:0.35};
+const h=CUP.s/2, INV_I=6/(CUP.s*CUP.s), DT=1/240, GAIN=0.8, TAU_C=0.04;
+const FACES=[
+  {n:[1,0,0],v:3,u:[0,1,0],w:[0,0,1]},{n:[-1,0,0],v:4,u:[0,1,0],w:[0,0,1]},
+  {n:[0,1,0],v:1,u:[1,0,0],w:[0,0,1]},{n:[0,-1,0],v:6,u:[1,0,0],w:[0,0,1]},
+  {n:[0,0,1],v:2,u:[1,0,0],w:[0,1,0]},{n:[0,0,-1],v:5,u:[1,0,0],w:[0,1,0]}
+];
+const PIPS={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],
+  5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]};
+function hash32(a,b){let x=(a|0)*374761393+(b|0)*668265263;x=(x^(x>>>13))*1274126177;return(x^(x>>>16))>>>0;}
+const rnd01=(a,b)=>hash32(a,b)/4294967296;
+function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function qFromTo(a,b){
+  const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  if(d>0.999999) return[1,0,0,0];
+  if(d<-0.999999){const ax=Math.abs(a[0])<0.9?[1,0,0]:[0,1,0];const c=cross(a,ax);const l=Math.hypot(...c);return[0,c[0]/l,c[1]/l,c[2]/l];}
+  const c=cross(a,b),q=[1+d,c[0],c[1],c[2]],l=Math.hypot(...q);return q.map(x=>x/l);
+}
+function qmat(q){
+  const w=q[0],x=q[1],y=q[2],z=q[3];
+  return[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),
+         2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),
+         2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)];
+}
+const MO={vx:0,vy:0,i:0};
+function motionAt(M,t){
+  const n=M.t.length; MO.vx=MO.vy=MO.i=0; if(!n) return;
+  let i=bsearch(M.t,t); if(i>=n||M.t[i]>t) i--; if(i<0||t-M.t[i]>0.15) return;
+  MO.vx=M.vx[i];MO.vy=M.vy[i];MO.i=M.i[i];
+}
+
+class Sim{
+  constructor(D,opt){
+    this.D=D; this.ens=opt.ens||0; this.perturb=opt.perturb||0; this.startFace=opt.startFace||1;
+    const T0=opt.t0||0;
+    this.t=T0; this.hitPtr=0; while(this.hitPtr<D.hits.length&&D.hits[this.hitPtr].t<T0)this.hitPtr++;
+    this.p=[0,h+1e-4,0]; this.v=[0,0,0]; this.w=[0,0,0];
+    this.q=qFromTo(FACES[this.startFace===1?2:FACES.findIndex(f=>f.v===this.startFace)].n,[0,1,0]);
+    this.cupP=[0,0,0]; this.cupV=[0,0,0]; this.contacts=0; this.rest=0; this.maxImpact=0;
+    this.trail=[]; this.trailT=0; this.lastKick=-9;
+  }
+  kick(hit,k){
+    const r=s=>rnd01(k*17+s,77);
+    const pert=1+this.perturb*(rnd01(this.ens*100003+k*17+5,99)*2-1);
+    const ang=k*2.399963+r(1)*TAU*0.6;
+    const mag=(0.5+2.6*hit.s)*(1+0.5*Math.min(k,80)/80)*pert;     // с ростом числа контактов удары жёстче
+    const up=r(2)*2-0.6;
+    const v=this.v,w=this.w;
+    v[0]=v[0]*0.35+Math.cos(ang)*mag; v[1]=v[1]*0.35+up*mag*0.8; v[2]=v[2]*0.35+Math.sin(ang)*mag;
+    let ax=r(3)*2-1,ay=r(4)*2-1,az=r(6)*2-1; const l=Math.hypot(ax,ay,az)||1;
+    const wm=(10+55*hit.s)*(0.8+0.4*r(7))*pert;
+    w[0]=w[0]*0.5+ax/l*wm; w[1]=w[1]*0.5+ay/l*wm; w[2]=w[2]*0.5+az/l*wm;
+    this.contacts++; this.rest=0; this.lastKick=this.t;
+  }
+  res(nx,ny,nz,rx,ry,rz){
+    const v=this.v,w=this.w;
+    const vpx=v[0]+w[1]*rz-w[2]*ry, vpy=v[1]+w[2]*rx-w[0]*rz, vpz=v[2]+w[0]*ry-w[1]*rx;
+    const vn=vpx*nx+vpy*ny+vpz*nz; if(vn>=0) return;
+    const cx=ry*nz-rz*ny, cy=rz*nx-rx*nz, cz=rx*ny-ry*nx;
+    const den=1+INV_I*(cx*cx+cy*cy+cz*cz);
+    const e=vn<-0.6?CUP.e:0, j=-(1+e)*vn/den;
+    v[0]+=j*nx;v[1]+=j*ny;v[2]+=j*nz; w[0]+=INV_I*j*cx;w[1]+=INV_I*j*cy;w[2]+=INV_I*j*cz;
+    let tx=vpx-vn*nx,ty=vpy-vn*ny,tz=vpz-vn*nz; const vt=Math.hypot(tx,ty,tz);
+    if(vt>1e-5){
+      tx/=vt;ty/=vt;tz/=vt;
+      const qx=ry*tz-rz*ty,qy=rz*tx-rx*tz,qz=rx*ty-ry*tx;
+      const dT=1+INV_I*(qx*qx+qy*qy+qz*qz), jt=Math.min(CUP.mu*j,vt/dT);
+      v[0]-=jt*tx;v[1]-=jt*ty;v[2]-=jt*tz; w[0]-=INV_I*jt*qx;w[1]-=INV_I*jt*qy;w[2]-=INV_I*jt*qz;
+    }
+    if(-vn>this.maxImpact) this.maxImpact=-vn;
+  }
+  step(dt){
+    const D=this.D,t=this.t,v=this.v,w=this.w,p=this.p,cv=this.cupV,cp=this.cupP,H=D.hits;
+    while(this.hitPtr<H.length&&H[this.hitPtr].t<=t){this.kick(H[this.hitPtr],this.hitPtr);this.hitPtr++;}
+    motionAt(D.mot,t);
+    const tvx=MO.vx*GAIN,tvy=-MO.vy*GAIN;
+    let ax=(tvx-cv[0])/TAU_C, ay=(tvy-cv[1])/TAU_C, az=(0-cv[2])/TAU_C;
+    const am=Math.hypot(ax,ay,az); if(am>150){const k=150/am;ax*=k;ay*=k;az*=k;}
+    const slot=Math.floor(t*60), ji=MO.i*95;
+    ax+=(rnd01(slot,1)*2-1)*ji; ay+=(rnd01(slot,2)*2-1)*ji; az+=(rnd01(slot,3)*2-1)*ji;
+    cv[0]+=(tvx-cv[0])*dt/TAU_C; cv[1]+=(tvy-cv[1])*dt/TAU_C; cv[2]+=(0-cv[2])*dt/TAU_C;
+    for(let i=0;i<3;i++){cp[i]+=cv[i]*dt;cp[i]*=1-1.5*dt;cp[i]=clamp(cp[i],-0.15,0.15);}
+    if(cp[1]<0){cp[1]=0;if(cv[1]<0)cv[1]=0;}
+    // кубик (в системе стакана: гравитация + силы инерции)
+    v[0]+=-ax*dt; v[1]+=(-9.81-ay)*dt; v[2]+=-az*dt;
+    const q=this.q,hw=0.5*dt,qw=q[0],qx=q[1],qy=q[2],qz=q[3];
+    q[0]=qw-hw*(w[0]*qx+w[1]*qy+w[2]*qz);
+    q[1]=qx+hw*(w[0]*qw+w[1]*qz-w[2]*qy);
+    q[2]=qy+hw*(w[1]*qw+w[2]*qx-w[0]*qz);
+    q[3]=qz+hw*(w[2]*qw+w[0]*qy-w[1]*qx);
+    const ql=Math.hypot(q[0],q[1],q[2],q[3]); q[0]/=ql;q[1]/=ql;q[2]/=ql;q[3]/=ql;
+    p[0]+=v[0]*dt;p[1]+=v[1]*dt;p[2]+=v[2]*dt;
+    const M=qmat(q); let fl=0,ce=0,wp=0,wx=0,wz=0;
+    for(let i=0;i<8;i++){
+      const lx=(i&1?h:-h),ly=(i&2?h:-h),lz=(i&4?h:-h);
+      const rx=M[0]*lx+M[1]*ly+M[2]*lz, ry=M[3]*lx+M[4]*ly+M[5]*lz, rz=M[6]*lx+M[7]*ly+M[8]*lz;
+      const X=p[0]+rx,Y=p[1]+ry,Z=p[2]+rz;
+      if(Y<0){ this.res(0,1,0,rx,ry,rz); if(-Y>fl)fl=-Y; }
+      if(Y>CUP.H){ this.res(0,-1,0,rx,ry,rz); if(Y-CUP.H>ce)ce=Y-CUP.H; }
+      const rho=Math.hypot(X,Z);
+      if(rho>CUP.R){ const nx=-X/rho,nz=-Z/rho; this.res(nx,0,nz,rx,ry,rz); const pen=rho-CUP.R; if(pen>wp){wp=pen;wx=nx;wz=nz;} }
+    }
+    p[1]+=fl-ce; p[0]+=wx*wp; p[2]+=wz*wp;
+    const damp=1-0.25*dt; w[0]*=damp;w[1]*=damp;w[2]*=damp;
+    const sp=Math.hypot(v[0],v[1],v[2]), ws=Math.hypot(w[0],w[1],w[2]);
+    if(sp<0.03&&ws<0.5) this.rest+=dt; else this.rest=0;
+    if(this.rest>0.15){v[0]=v[1]=v[2]=0;w[0]=w[1]=w[2]=0;}
+    this.t+=dt;
+    if(this.t-this.trailT>1/60){
+      this.trailT=this.t; this.trail.push([p[0]+cp[0],p[1]+cp[1],p[2]+cp[2]]);
+      if(this.trail.length>160) this.trail.shift();
+    }
+  }
+  advanceTo(T){ if(!isFinite(T)) return; while(this.t+DT<=T) this.step(DT); }
+  settle(maxSec){ let n=0,lim=maxSec/DT; while(n++<lim&&this.rest<0.3) this.step(DT); }
+  topFace(){
+    const M=qmat(this.q); let best=-9,bv=1,second=-9;
+    for(const f of FACES){
+      const y=M[3]*f.n[0]+M[4]*f.n[1]+M[5]*f.n[2];
+      if(y>best){second=best;best=y;bv=f.v;} else if(y>second) second=y;
+    }
+    return bv;
+  }
+  speed(){ return Math.hypot(this.v[0]+this.cupV[0],this.v[1]+this.cupV[1],this.v[2]+this.cupV[2]); }
+}
+
+function simData(){ return {hits:S.hits,mot:S.mot}; }
+function rebuildSim(t){
+  const t0=Math.max(0,t-90);
+  S.sim=new Sim(simData(),{startFace:S.startFace,t0});
+  S.sim.advanceTo(t);
+}
+function simTick(t){
+  if(S.frozen) return;
+  if(!S.sim||t<S.sim.t-0.02||t-S.sim.t>3) rebuildSim(t);
+  S.sim.advanceTo(t);
+}
+
+/* ---------- прогноз ---------- */
+function lastDataT(){
+  let T=Math.max(0,S.lastHitT);
+  const m=S.mot.t; if(m.length) T=Math.max(T,m[m.length-1]);
+  return T;
+}
+function runPrediction(manual){
+  if(!S.hits.length&&!S.mot.t.length){ toast('Нет данных: ударов и движения пока не обнаружено'); return; }
+  const D={hits:S.hits.slice(),mot:{t:S.mot.t.slice(),vx:S.mot.vx.slice(),vy:S.mot.vy.slice(),i:S.mot.i.slice()}};
+  const T=lastDataT()+0.05, t0=Math.max(0,T-90), N=32, counts=[0,0,0,0,0,0];
+  let main=null,face=1;
+  for(let e=0;e<N;e++){
+    const sim=new Sim(D,{startFace:S.startFace,ens:e,perturb:e?0.05:0,t0});
+    sim.advanceTo(T); sim.settle(4);
+    const f=sim.topFace(); counts[f-1]++;
+    if(e===0){main=sim;face=f;}
+  }
+  S.frozen=main;
+  S.predicted={face,conf:counts[face-1]/N,counts,T,contacts:main.contacts};
+  S.autoDone=true;
+  updatePredUI();
+  if(manual&&!S.hits.length) toast('Ударов не найдено — прогноз основан только на движении');
+}
+function clearPrediction(){
+  if(!S.frozen&&!S.predicted) return;
+  S.frozen=null;S.predicted=null;S.sim=null;S.autoDone=false;updatePredUI();
+}
+function updatePredUI(){
+  const f=$('#simFace'),P=S.predicted;
+  if(P){
+    f.textContent=P.face; f.classList.remove('pending');
+    $('#confBar').style.width=(P.conf*100).toFixed(0)+'%';
+    $('#confTxt').textContent='уверенность: '+(P.conf*100).toFixed(0)+'% · '+P.counts.map((c,i)=>(i+1)+':'+c).join(' ')+' (из 32)';
+    $('#hdrConf').textContent=(P.conf*100).toFixed(0)+'%';
+  }else{
+    f.textContent='—'; f.classList.add('pending');
+    $('#confBar').style.width='0'; $('#confTxt').textContent='уверенность: —'; $('#hdrConf').textContent='—';
+  }
+  $('#verdict').textContent=''; $('#verdict').className='verdict';
+}
+
+/* ================= SOURCES ================= */
+function activeVideo(){ return S.active==='file'?fileVid:liveVid; }
+function showVideo(which){
+  liveVid.hidden=which!=='live'; fileVid.hidden=which!=='file';
+  emptyMsg.hidden=!!which;
+}
+function stopLive(keepRecorder){
+  if(S.recorder&&S.recorder.state!=='inactive'&&!keepRecorder){ try{S.recorder.stop();}catch(e){} }
+  if(S.stream){ S.stream.getTracks().forEach(t=>{t.onended=null;t.stop();}); S.stream=null; }
+  liveVid.srcObject=null;
+  if(S.active==='live'){ S.running=false; setStatus('stopped'); }
+  disconnectAudio();
+  $('#btnCam').textContent='Включить камеру'; $('#btnScreen').textContent='Начать захват экрана';
+  $('#btnRec').disabled=true;
+}
+function newRun(){
+  S.runNo++; S.t0=performance.now(); S.liveT=0; resetSignals();
+}
+function attachLive(stream,label){
+  S.stream=stream; S.active='live'; S.running=true;
+  liveVid.srcObject=stream; liveVid.play().catch(()=>{});
+  fileVid.pause(); showVideo('live');
+  ensureAudio(); connectStreamAudio(stream);
+  S.offline=false; newRun();
+  setStatus('live · '+label,'on');
+  $('#btnRec').disabled=typeof MediaRecorder==='undefined';
+  if(!S.hasAudio) toast('Звук не захвачен — анализ ударов недоступен. Разрешите микрофон / «поделиться звуком».',5000);
+  stream.getVideoTracks().forEach(tr=>{tr.onended=()=>{ if(S.stream===stream){stopLive();toast('Источник остановлен');} };});
+}
+const AUDIO_RAW={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+function mediaErr(e){
+  const n=e&&e.name;
+  if(n==='NotAllowedError'||n==='SecurityError') return 'Доступ запрещён. Разрешите камеру/микрофон в настройках браузера для этой страницы.';
+  if(n==='NotFoundError'||n==='OverconstrainedError') return 'Устройство не найдено.';
+  if(n==='NotReadableError') return 'Камера занята другим приложением.';
+  if(n==='AbortError') return 'Захват прерван.';
+  return 'Не удалось получить доступ: '+(e&&e.message||e);
+}
+async function startCamera(){
+  if(S.stream){ stopLive(); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ toast('Камера недоступна: откройте страницу по HTTPS, localhost или как локальный файл.',5000); return; }
+  ensureAudio(); fileVid.pause();
+  const dev=$('#deviceSel').value;
+  const vc=dev&&!$('#deviceSel').hidden?{deviceId:{exact:dev}}:{facingMode:{ideal:$('#facing').value}};
+  const video={...vc,width:{ideal:1280},height:{ideal:720}};
+  let stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({video,audio:AUDIO_RAW}); }
+  catch(e1){
+    try{ stream=await navigator.mediaDevices.getUserMedia({video}); toast('Микрофон недоступен — только видео и анализ движения.',4500); }
+    catch(e2){ toast(mediaErr(e2),5000); return; }
+  }
+  attachLive(stream,'camera'); $('#btnCam').textContent='Выключить камеру';
+  fillDevices();
+}
+async function fillDevices(){
+  try{
+    const list=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    const sel=$('#deviceSel'),cur=S.stream&&S.stream.getVideoTracks()[0]?.getSettings().deviceId;
+    if(list.length>1){
+      sel.innerHTML=list.map((d,i)=>`<option value="${d.deviceId}">${(d.label||('Камера '+(i+1))).replace(/</g,'&lt;')}</option>`).join('');
+      if(cur) sel.value=cur; sel.hidden=false;
+    }else sel.hidden=true;
+  }catch(e){}
+}
+async function startScreen(){
+  if(S.stream){ stopLive(); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){ toast('Запись экрана не поддерживается этим браузером (на iPhone недоступна).',5000); return; }
+  ensureAudio(); fileVid.pause();
+  let stream;
+  try{ stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:$('#sysAudio').checked?AUDIO_RAW:false}); }
+  catch(e1){
+    if(e1&&e1.name==='NotAllowedError'){ toast('Захват экрана отменён.'); return; }
+    try{ stream=await navigator.mediaDevices.getDisplayMedia({video:true}); }
+    catch(e2){ toast(mediaErr(e2),4500); return; }
+  }
+  attachLive(stream,'screen'); $('#btnScreen').textContent='Остановить захват';
+}
+async function fixDuration(v){
+  if(isFinite(v.duration)) return;
+  await new Promise(res=>{
+    const to=setTimeout(res,2500);
+    v.addEventListener('timeupdate',function f(){v.removeEventListener('timeupdate',f);clearTimeout(to);v.currentTime=0;res();});
+    v.currentTime=1e101;
+  });
+}
+async function loadFile(blob,name,isClip){
+  stopLive(true); resetSignals();
+  if(S.fileURL) URL.revokeObjectURL(S.fileURL);
+  S.fileURL=URL.createObjectURL(blob);
+  S.active='file'; S.running=false; showVideo('file'); setTab('file');
+  fileVid.src=S.fileURL;
+  $('#fileName').textContent=name||'';
+  setStatus('загрузка…');
+  await new Promise(res=>{fileVid.onloadedmetadata=res;fileVid.onerror=res;});
+  if(isClip) await fixDuration(fileVid);
+  ensureAudio(); connectFileAudio();
+  setStatus('анализ звука…');
+  const ok=await analyzeFileAudio(blob);
+  if(!ok){ S.offline=false; S.hasAudio=true; toast('Не удалось заранее разобрать звук — удары будут ловиться во время воспроизведения.',4500); }
+  setStatus('файл · '+(ok?'звук проанализирован':'анализ при воспроизведении'),'on');
+  if(ok) toast('Найдено ударов: '+S.hits.length+'. Нажмите ▶ — стакан и кубик пойдут по таймлайну.',4200);
+  fileVid.currentTime=0;
+}
+
+/* ---------- запись фрагмента ---------- */
+function pickMime(){
+  const c=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
+}
+function toggleRec(){
+  if(S.recorder&&S.recorder.state==='recording'){ S.recorder.stop(); return; }
+  if(!S.stream||typeof MediaRecorder==='undefined'){ toast('Сначала включите камеру или захват экрана.'); return; }
+  const mime=pickMime(); let rec;
+  try{ rec=new MediaRecorder(S.stream,mime?{mimeType:mime}:undefined); }catch(e){ toast('Запись не поддерживается: '+e.message); return; }
+  S.recorder=rec; S.recChunks=[]; S.recT0=performance.now();
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) S.recChunks.push(e.data); };
+  rec.onstop=async()=>{
+    clearInterval(S.recTimer); $('#recTime').textContent='';
+    $('#btnRec').classList.remove('rec-on'); $('#btnRec').textContent='● Запись броска';
+    const type=rec.mimeType||mime||'video/webm';
+    const blob=new Blob(S.recChunks,{type}); S.clipDur=(performance.now()-S.recT0)/1000; S.recorder=null;
+    if(!blob.size){ toast('Клип пустой'); return; }
+    if(S.clipURL) URL.revokeObjectURL(S.clipURL);
+    S.clipURL=URL.createObjectURL(blob);
+    const a=$('#dlClip'); a.href=S.clipURL; a.download='astra-clip-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm'); a.hidden=false;
+    $('#btnCam').textContent='Включить камеру'; $('#btnScreen').textContent='Начать захват экрана';
+    await loadFile(blob,'записанный клип ('+S.clipDur.toFixed(1)+' с)',true);
+  };
+  rec.start(250);
+  $('#btnRec').classList.add('rec-on'); $('#btnRec').textContent='■ Стоп и анализ';
+  setStatus('live · запись','rec');
+  S.recTimer=setInterval(()=>{const s=(performance.now()-S.recT0)/1000;$('#recTime').textContent='● '+s.toFixed(1)+' с';},150);
+}
+
+/* ================= UI wiring ================= */
+function setTab(src){
+  S.src=src;
+  document.querySelectorAll('#srcSeg button').forEach(b=>b.classList.toggle('on',b.dataset.src===src));
+  $('#optCamera').hidden=src!=='camera'; $('#optScreen').hidden=src!=='screen'; $('#optFile').hidden=src!=='file';
+}
+document.querySelectorAll('#srcSeg button').forEach(b=>b.addEventListener('click',()=>{
+  const src=b.dataset.src; if(src===S.src) return;
+  if(src!=='file'&&S.active==='file'){ fileVid.pause(); }
+  if(src==='file'&&S.stream) stopLive();
+  setTab(src);
+}));
+$('#btnCam').addEventListener('click',startCamera);
+$('#btnScreen').addEventListener('click',startScreen);
+$('#facing').addEventListener('change',()=>{ $('#deviceSel').hidden=true; if(S.stream&&S.src==='camera'){ stopLive(); startCamera(); } });
+$('#deviceSel').addEventListener('change',()=>{ if(S.stream&&S.src==='camera'){ stopLive(); startCamera(); } });
+$('#fileIn').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  loadFile(f,f.name,false); e.target.value='';
+});
+$('#btnRec').addEventListener('click',toggleRec);
+fileVid.addEventListener('play',()=>{ if(actx&&actx.state==='suspended')actx.resume(); clearPrediction(); });
+fileVid.addEventListener('seeked',()=>{ clearPrediction(); });
+fileVid.addEventListener('ended',()=>{ if($('#autoPred').checked&&!S.predicted) runPrediction(false); });
+
+function buildChips(root,onPick,cls){
+  for(let i=1;i<=6;i++){
+    const b=document.createElement('button'); b.textContent=i; b.dataset.v=i;
+    b.addEventListener('click',()=>{onPick(i);root.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.v===i));});
+    root.appendChild(b);
+  }
+}
+buildChips($('#startFace'),v=>{S.startFace=v;S.sim=null;S.frozen=null;S.predicted=null;S.autoDone=false;updatePredUI();});
+$('#startFace').firstChild.classList.add('on');
+buildChips($('#realFace'),v=>{S.realFace=v;});
+$('#sens').addEventListener('input',e=>{ S.sens=+e.target.value; $('#sensOut').textContent=S.sens; redetect(); });
+$('#btnPredict').addEventListener('click',()=>runPrediction(true));
+$('#btnReset').addEventListener('click',()=>{
+  if(S.active==='file'){ fileVid.pause(); fileVid.currentTime=0; S.sim=null; clearPrediction(); S.autoDone=false; toast('Видео перемотано на начало'); }
+  else{ newRun(); toast('Новый run: данные очищены'); }
+});
+
+/* ---------- статистика ---------- */
+const STAT_KEY='astraDiceStats.v1';
+let stats={n:0,m:0,hist:[]};
+try{ const s=JSON.parse(localStorage.getItem(STAT_KEY)); if(s&&typeof s.n==='number') stats=s; }catch(e){}
+function saveStats(){ try{localStorage.setItem(STAT_KEY,JSON.stringify(stats));}catch(e){} }
+function renderStats(){
+  const acc=stats.n?(stats.m/stats.n*100):0;
+  $('#statTxt').innerHTML=stats.n
+    ? `попыток: <b>${stats.n}</b> · match: <b style="color:var(--ok)">${stats.m}</b> · miss: <b style="color:var(--red)">${stats.n-stats.m}</b><br>точность: <b>${acc.toFixed(1)}%</b> <span class="dim">(случайно ≈ 16.7%)</span>`
+    : 'пока пусто — отметьте реальные результаты';
+  $('#hist').innerHTML=stats.hist.slice(0,16).map(h=>`<span class="${h.ok?'m':'x'}" title="sim → real">${h.sim}→${h.real}</span>`).join('');
+}
+$('#btnCompare').addEventListener('click',()=>{
+  if(!S.predicted){ toast('Сначала получите прогноз («Показать прогноз»).'); return; }
+  if(!S.realFace){ toast('Выберите real top face: 1–6.'); return; }
+  const ok=S.realFace===S.predicted.face;
+  stats.n++; if(ok) stats.m++;
+  stats.hist.unshift({sim:S.predicted.face,real:S.realFace,ok,conf:S.predicted.conf,ts:Date.now()}); stats.hist.length=Math.min(stats.hist.length,50);
+  saveStats(); renderStats();
+  const v=$('#verdict'); v.textContent=ok?'MATCH ✓':'MISS ✗'; v.className='verdict '+(ok?'match':'miss');
+});
+$('#btnClearStats').addEventListener('click',()=>{ if(!stats.n||confirm('Очистить статистику?')){ stats={n:0,m:0,hist:[]}; saveStats(); renderStats(); } });
+renderStats();
+
+/* ================= RENDERING ================= */
+function fitCanvas(c){
+  const r=c.getBoundingClientRect(), d=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.max(1,Math.round(r.width*d)), hh=Math.max(1,Math.round(r.height*d));
+  if(c.width!==w||c.height!==hh){c.width=w;c.height=hh;}
+  const ctx=c.getContext('2d'); ctx.setTransform(d,0,0,d,0,0);
+  return {ctx,W:r.width,H:r.height};
+}
+
+/* ---------- REAL overlay ---------- */
+function drawOverlay(t){
+  const {ctx,W,H}=fitCanvas(ovl); ctx.clearRect(0,0,W,H);
+  const vid=activeVideo();
+  if(!S.active||!vid.videoWidth) return;
+  const sc=Math.min(W/vid.videoWidth,H/vid.videoHeight), rw=vid.videoWidth*sc, rh=vid.videoHeight*sc, rx=(W-rw)/2, ry=(H-rh)/2;
+  if(heatOn){
+    const cw=rw/MW, ch=rh/MH;
+    for(let y=1;y<MH-1;y++)for(let x=1;x<MW-1;x++){
+      const a=diffMap[y*MW+x]; if(a>0.04){ ctx.fillStyle='rgba(230,126,34,'+Math.min(0.6,a*2.6).toFixed(2)+')'; ctx.fillRect(rx+x*cw,ry+y*ch,cw+0.5,ch+0.5); }
+    }
+    const m=S.motNow, cx=rx+rw/2, cy=ry+rh/2, k=rw*0.5;
+    const ex=cx+clamp(m.vx*k,-rw*0.45,rw*0.45), ey=cy+clamp(m.vy*k,-rh*0.45,rh*0.45);
+    if(Math.hypot(ex-cx,ey-cy)>4){
+      ctx.strokeStyle='#2B8A9E';ctx.fillStyle='#2B8A9E';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(ex,ey);ctx.stroke();
+      const a=Math.atan2(ey-cy,ex-cx);ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-9*Math.cos(a-0.45),ey-9*Math.sin(a-0.45));ctx.lineTo(ex-9*Math.cos(a+0.45),ey-9*Math.sin(a+0.45));ctx.closePath();ctx.fill();
+    }
+    ctx.fillStyle='#fff';ctx.strokeStyle='#2B8A9E';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,4,0,TAU);ctx.fill();ctx.stroke();
+  }
+}
+
+/* ---------- SIM scene ---------- */
+const cam={yaw:0.65,pitch:0.34,dist:0.5};
+let simF=500;
+function toView(P){
+  const x=P[0],y=P[1]-0.05,z=P[2];
+  const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),x1=x*cy+z*sy,z1=-x*sy+z*cy;
+  const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+  return[x1,y*cp-z1*sp,y*sp+z1*cp];
+}
+function persp(V,W,H){const d=cam.dist-V[2];return[W/2+V[0]*simF/d,H*0.52-V[1]*simF/d,d];}
+const P2=(P,W,H)=>persp(toView(P),W,H);
+
+function cupRadius(y){return CUP.R*(1+0.12*Math.sin(Math.PI*clamp(y/CUP.H,0,1)));}
+function drawCup(ctx,W,H,off){
+  ctx.lineWidth=0.9; ctx.strokeStyle='rgba(43,138,158,.42)';
+  const rings=9,seg=32;
+  for(let r=0;r<=rings;r++){
+    const y=CUP.H*r/rings,R=cupRadius(y);ctx.beginPath();
+    for(let i=0;i<=seg;i++){const a=i/seg*TAU,p=P2([off[0]+Math.cos(a)*R,off[1]+y,off[2]+Math.sin(a)*R],W,H);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}
+    ctx.stroke();
+  }
+  for(let m=0;m<16;m++){
+    const a=m/16*TAU;ctx.beginPath();
+    for(let r=0;r<=rings;r++){const y=CUP.H*r/rings,R=cupRadius(y),p=P2([off[0]+Math.cos(a)*R,off[1]+y,off[2]+Math.sin(a)*R],W,H);r?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}
+    ctx.stroke();
+  }
+}
+function drawFloor(ctx,W,H){
+  ctx.strokeStyle='rgba(140,132,114,.55)';ctx.setLineDash([3,4]);ctx.lineWidth=1;ctx.beginPath();
+  for(let i=0;i<=48;i++){const a=i/48*TAU,p=P2([Math.cos(a)*0.075,0,Math.sin(a)*0.075],W,H);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}
+  ctx.stroke();ctx.setLineDash([]);
+}
+function drawTrail(ctx,W,H,tr){
+  const n=tr.length; if(n<2) return;
+  for(let i=1;i<n;i++){
+    const k=i/n,a=P2(tr[i-1],W,H),b=P2(tr[i],W,H);
+    const r=Math.round(60+(230-60)*k),g=Math.round(110+(126-110)*k),bl=Math.round(220+(34-220)*k);
+    ctx.strokeStyle=`rgba(${r},${g},${bl},${(0.15+0.85*k).toFixed(2)})`;ctx.lineWidth=1+1.6*k;
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  }
+}
+function drawDie(ctx,W,H,sim){
+  const M=qmat(sim.q),c=[sim.p[0]+sim.cupP[0],sim.p[1]+sim.cupP[1],sim.p[2]+sim.cupP[2]];
+  const rot=(l)=>[M[0]*l[0]+M[1]*l[1]+M[2]*l[2],M[3]*l[0]+M[4]*l[1]+M[5]*l[2],M[6]*l[0]+M[7]*l[1]+M[8]*l[2]];
+  const wp=(l)=>{const r=rot(l);return[c[0]+r[0],c[1]+r[1],c[2]+r[2]];};
+  const faces=[];
+  for(const f of FACES){
+    const cw=wp([f.n[0]*h,f.n[1]*h,f.n[2]*h]),nw=rot(f.n);
+    const cV=toView(cw),nV=toView([cw[0]+nw[0],cw[1]+nw[1],cw[2]+nw[2]]).map((x,i)=>x-cV[i]);
+    const vis=nV[0]*(-cV[0])+nV[1]*(-cV[1])+nV[2]*(cam.dist-cV[2]);
+    if(vis<=0) continue;
+    faces.push({f,cw,nw,depth:cam.dist-cV[2]});
+  }
+  faces.sort((a,b)=>b.depth-a.depth);
+  const light=[0.35,0.8,0.5],ll=Math.hypot(...light);
+  for(const F of faces){
+    const f=F.f,u=f.u,w=f.w,sh=0.78+0.22*Math.max(0,(F.nw[0]*light[0]+F.nw[1]*light[1]+F.nw[2]*light[2])/ll);
+    const corner=(a,b)=>wp([f.n[0]*h+u[0]*a*h+w[0]*b*h,f.n[1]*h+u[1]*a*h+w[1]*b*h,f.n[2]*h+u[2]*a*h+w[2]*b*h]);
+    ctx.beginPath();
+    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b],i)=>{const p=P2(corner(a,b),W,H);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});
+    ctx.closePath();ctx.fillStyle=`rgb(${Math.round(252*sh)},${Math.round(247*sh)},${Math.round(234*sh)})`;ctx.fill();
+    ctx.strokeStyle='#8C8472';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=f.v===1?'#C0392B':'#2B2A26';
+    for(const [a,b] of PIPS[f.v]){
+      ctx.beginPath();
+      for(let i=0;i<10;i++){
+        const an=i/10*TAU,ra=Math.cos(an)*0.17,rb=Math.sin(an)*0.17;
+        const p=P2(wp([f.n[0]*h*1.001+u[0]*(a*0.5+ra)*h+w[0]*(b*0.5+rb)*h,f.n[1]*h*1.001+u[1]*(a*0.5+ra)*h+w[1]*(b*0.5+rb)*h,f.n[2]*h*1.001+u[2]*(a*0.5+ra)*h+w[2]*(b*0.5+rb)*h]),W,H);
+        i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);
+      }
+      ctx.closePath();ctx.fill();
+    }
+  }
+  return c;
+}
+function drawSim(){
+  const {ctx,W,H}=fitCanvas(simCv); simF=Math.min(W,H)*2.15;
+  ctx.clearRect(0,0,W,H);
+  const sim=S.frozen||S.sim;
+  drawFloor(ctx,W,H);
+  const off=sim?sim.cupP:[0,0,0];
+  drawCup(ctx,W,H,off);
+  if(!sim){ ctx.fillStyle='#8C8472';ctx.font='11px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='center';ctx.fillText('ожидание данных…',W/2,H-18);return; }
+  drawTrail(ctx,W,H,sim.trail);
+  const c=drawDie(ctx,W,H,sim);
+  // вектор скорости
+  const vv=[sim.v[0]+sim.cupV[0],sim.v[1]+sim.cupV[1],sim.v[2]+sim.cupV[2]],sp=Math.hypot(...vv);
+  const a=P2(c,W,H);
+  if(sp>0.02){
+    const L=Math.min(0.09,sp*0.02)/sp, e=P2([c[0]+vv[0]*L,c[1]+vv[1]*L,c[2]+vv[2]*L],W,H);
+    ctx.strokeStyle='#E67E22';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(e[0],e[1]);ctx.stroke();
+    const an=Math.atan2(e[1]-a[1],e[0]-a[0]);ctx.fillStyle='#E67E22';ctx.beginPath();ctx.moveTo(e[0],e[1]);ctx.lineTo(e[0]-8*Math.cos(an-0.4),e[1]-8*Math.sin(an-0.4));ctx.lineTo(e[0]-8*Math.cos(an+0.4),e[1]-8*Math.sin(an+0.4));ctx.closePath();ctx.fill();
+  }
+  const lx=Math.min(W-150,a[0]+26),ly=Math.max(22,a[1]-30);
+  ctx.strokeStyle='#8C8472';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(lx,ly);ctx.lineTo(lx+6,ly);ctx.stroke();
+  ctx.font='10.5px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='left';ctx.fillStyle='#2B2A26';
+  ctx.fillText('die · v = '+sp.toFixed(2)+' m/s',lx+10,ly+3.5);
+  if(S.frozen&&S.predicted){
+    ctx.fillStyle='#2B8A9E';ctx.font='bold 12px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='left';
+    ctx.fillText('sim top face: '+S.predicted.face,12,H-14);
+  }
+}
+let drag=null;
+simCv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,t:e.pointerType};simCv.setPointerCapture(e.pointerId);});
+simCv.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  cam.yaw+=(e.clientX-drag.x)*0.01;
+  if(drag.t==='mouse') cam.pitch=clamp(cam.pitch+(e.clientY-drag.y)*0.008,-0.1,1.35);
+  drag.x=e.clientX;drag.y=e.clientY;
+});
+['pointerup','pointercancel'].forEach(n=>simCv.addEventListener(n,()=>{drag=null;}));
+
+/* ---------- Timeline ---------- */
+let tlWin=[0,10];
+function fileDur(){ return isFinite(fileVid.duration)?fileVid.duration:(S.clipDur||0); }
+function computeWindow(t){
+  if(S.active==='file'){
+    const dur=Math.max(fileDur(),S.feat.t.length?S.feat.t[S.feat.t.length-1]:0,0.5);
+    if(dur<=12) return[0,dur];
+    const w=10,a=clamp(t-w*0.3,0,dur-w);return[a,a+w];
+  }
+  const end=Math.max(10,t+0.3);return[end-10,end];
+}
+function drawTimeline(t){
+  const {ctx,W,H}=fitCanvas(tlCv); ctx.clearRect(0,0,W,H);
+  const mono=getComputedStyle(document.body).fontFamily;
+  const LW=W<520?58:96,x0=LW+6,x1=W-12;
+  const [ta,tb]=tlWin=computeWindow(t);
+  const X=tt=>x0+(tt-ta)/(tb-ta)*(x1-x0);
+  const lanes=[{y:8,h:76,name:'REAL AUDIO'},{y:92,h:34,name:'DETECTED HITS'},{y:134,h:34,name:'SIM CONTACTS'}];
+  ctx.font='9.5px '+mono;ctx.textBaseline='middle';ctx.textAlign='left';
+  for(const L of lanes){
+    ctx.fillStyle='#8C8472';ctx.fillText(W<520?L.name.split(' ')[0]:L.name,6,L.y+L.h/2);
+    ctx.strokeStyle='#E4DCC8';ctx.lineWidth=1;ctx.strokeRect(x0+.5,L.y+.5,x1-x0,L.h);
+  }
+  const isFile=S.active==='file';
+  const F=S.feat;
+  // waveform
+  const L0=lanes[0],cy=L0.y+L0.h/2;
+  ctx.strokeStyle='#CFC6B0';ctx.beginPath();ctx.moveTo(x0,cy);ctx.lineTo(x1,cy);ctx.stroke();
+  if(F.t.length){
+    const pe=S.peakEnv, px=Math.max(1,Math.floor((x1-x0)/2));
+    let i=bsearch(F.t,ta);
+    for(let c=0;c<px;c++){
+      const tc0=ta+(c/px)*(tb-ta),tc1=ta+((c+1)/px)*(tb-ta); let m=0,any=false;
+      while(i<F.t.length&&F.t[i]<tc1){ if(F.t[i]>=tc0){ if(F.env[i]>m)m=F.env[i]; any=true; } i++; }
+      if(!any){ if(i>0&&i<F.t.length&&F.t[i-1]>=tc0-0.02) m=F.env[i-1]; else continue; }
+      const a=Math.pow(clamp(m/pe,0,1),0.6)*(L0.h/2-3)+0.5, xx=x0+c*2+1;
+      ctx.strokeStyle=(isFile&&tc0>t)?'rgba(43,138,158,.35)':'#2B8A9E';ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(xx,cy-a);ctx.lineTo(xx,cy+a);ctx.stroke();
+    }
+  }else{
+    ctx.fillStyle='#A39B86';ctx.textAlign='center';
+    ctx.fillText(S.active?(S.hasAudio?'ждём звук…':'звуковая дорожка недоступна'):'нет источника',(x0+x1)/2,cy);ctx.textAlign='left';
+  }
+  // hits + contacts
+  const simT=S.frozen?Infinity:(S.sim?S.sim.t:-1);
+  let seen=0;
+  for(const hit of S.hits){
+    if(hit.t>=ta&&hit.t<=tb){
+      const xx=Math.round(X(hit.t))+.5,fut=isFile&&hit.t>t&&!S.frozen;
+      const L1=lanes[1],c1=L1.y+L1.h/2,a1=3+hit.s*(L1.h/2-5);
+      ctx.strokeStyle=fut?'rgba(111,99,212,.32)':'#6F63D4';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(xx,c1-a1);ctx.lineTo(xx,c1+a1);ctx.stroke();
+      const L2=lanes[2],c2=L2.y+L2.h/2,a2=3+hit.s*(L2.h/2-5)*(0.8+0.2*Math.sin(hit.t*91));
+      const done=hit.t<=simT;
+      ctx.strokeStyle=done?'#E67E22':'rgba(230,126,34,.3)';ctx.beginPath();ctx.moveTo(xx,c2-a2);ctx.lineTo(xx,c2+a2);ctx.stroke();
+    }
+  }
+  // axis
+  const span=tb-ta,step=span>40?10:span>16?2:span>6?1:0.5;
+  ctx.fillStyle='#8C8472';ctx.textAlign='center';ctx.textBaseline='top';ctx.strokeStyle='#CFC6B0';
+  ctx.fillText('time [s]',LW/2,176);
+  for(let tt=Math.ceil(ta/step)*step;tt<=tb+1e-6;tt+=step){
+    const xx=Math.round(X(tt))+.5;ctx.beginPath();ctx.moveTo(xx,170);ctx.lineTo(xx,174);ctx.stroke();
+    ctx.fillText((step<1?tt.toFixed(1):tt.toFixed(0))+'s',xx,176);
+  }
+  // playhead
+  if(t>=ta&&t<=tb&&(S.active)){
+    const xx=Math.round(X(t))+.5;
+    ctx.strokeStyle='#2B2A26';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(xx,4);ctx.lineTo(xx,170);ctx.stroke();
+    ctx.fillStyle='#2B2A26';ctx.beginPath();ctx.moveTo(xx-4,2);ctx.lineTo(xx+4,2);ctx.lineTo(xx,8);ctx.closePath();ctx.fill();
+  }
+}
+let seeking=false;
+function tlSeek(e){
+  if(S.active!=='file'||!isFinite(fileVid.duration)) return;
+  const r=tlCv.getBoundingClientRect(),LW=r.width<520?58:96,x0=LW+6,x1=r.width-12;
+  const f=clamp((e.clientX-r.left-x0)/(x1-x0),0,1);
+  fileVid.currentTime=tlWin[0]+f*(tlWin[1]-tlWin[0]);
+}
+tlCv.addEventListener('pointerdown',e=>{seeking=true;tlCv.setPointerCapture(e.pointerId);tlSeek(e);});
+tlCv.addEventListener('pointermove',e=>{if(seeking)tlSeek(e);});
+['pointerup','pointercancel'].forEach(n=>tlCv.addEventListener(n,()=>{seeking=false;}));
+
+/* ================= MAIN LOOP ================= */
+function frame(){
+  requestAnimationFrame(frame);
+  let t=0;
+  if(S.active==='live'){
+    if(S.running){
+      S.liveT=(performance.now()-S.t0)/1000;
+      if(S.hasAudio&&analyser) pullAudioFeature(S.liveT);
+      motionStep(liveVid,S.liveT);
+    }
+    t=S.liveT;
+  }else if(S.active==='file'){
+    t=fileVid.currentTime; if(!isFinite(t)||t>1e5) t=0;
+    if(!fileVid.paused&&!fileVid.ended){
+      if(!S.offline&&S.hasAudio&&analyser) pullAudioFeature(t);
+      motionStep(fileVid,t);
+    }
+  }
+  if(S.active) simTick(t);
+
+  // авто-прогноз
+  if(S.active&&!S.predicted&&!S.autoDone&&$('#autoPred').checked&&S.hits.length>=5&&t-S.lastHitT>1.3&&S.motNow.i<0.06&&(S.active==='live'?S.running:!fileVid.paused)){
+    runPrediction(false);
+  }
+
+  // HUD
+  const sim=S.frozen||S.sim;
+  setText($('#clock'),t.toFixed(2)); setText($('#runNo'),String(S.runNo));
+  setText($('#frameTxt'),'frame '+String(Math.floor(t*30)).padStart(3,'0'));
+  setText($('#motTxt'),'motion '+S.motNow.i.toFixed(2));
+  $('#motBar').style.width=(S.motNow.i*100).toFixed(0)+'%';
+  const total=S.hits.length,done=sim?sim.contacts:0;
+  setText($('#simHud1'),'contacts: '+done+' / '+total);
+  setText($('#simHud2'),sim?('cup rise '+(sim.cupP[0]*100>=0?'+':'')+(sim.cupP[0]*100).toFixed(2)+', '+(sim.cupP[1]*100>=0?'+':'')+(sim.cupP[1]*100).toFixed(2)+' cm'):'cup rise +0.00, +0.00 cm');
+  let seenHits=total; if(S.active==='file'&&!S.frozen){ seenHits=0; for(const x of S.hits){ if(x.t<=t)seenHits++; else break; } }
+  setHTML($('#hitsTxt'),'hits <b>'+seenHits+'</b> / '+total);
+  setText($('#audioNote'),S.active?(S.hasAudio?(S.offline?'звук разобран полностью · перетаскивайте по таймлайну для перемотки':'звук: живой анализ, порог чувствительности применяется сразу'):'звук: нет аудиодорожки'):'звук: нет сигнала');
+
+  drawOverlay(t); drawSim(); drawTimeline(t);
+}
+setStatus('idle');
+showVideo(null);
+requestAnimationFrame(frame);
+window.addEventListener('beforeunload',()=>{ if(S.stream) S.stream.getTracks().forEach(t=>t.stop()); });
+window.__astra={S,Sim,loadFile,runPrediction}; // для отладки
+})();
+</script>
+</body>
+</html>
